@@ -1,8 +1,9 @@
 # Demonstration of ways to install a prebuilt flexstanr on R versions that CRAN has
-# stopped building for (here R 4.3 and 4.4), using install.packages() with a repos
-# argument.
+# stopped building for, using install.packages() with a repos argument. CRAN builds for
+# the current R release and the one before it; this covers the two versions before
+# those (oldrel-2 and oldrel-3), so the set moves forward with each R release.
 #
-# The run builds the package for each older R on Windows, Apple silicon Mac and Intel
+# The run builds the package for each of those R versions on Windows, Apple silicon Mac and Intel
 # Mac, publishes the builds as a CRAN-style repository in the r-repo-demo/ folder of the
 # gh-pages branch, and then installs on clean machines three ways:
 #
@@ -83,7 +84,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, macos-15-intel]
-        r: ['4.3', '4.4']
+        r: ['oldrel-2', 'oldrel-3']
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -204,7 +205,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, macos-15-intel]
-        r: ['4.3', '4.4']
+        r: ['oldrel-2', 'oldrel-3']
     env:
       VERSION: ${{ needs.source.outputs.version }}
       PAGES_REPO: https://accidda.github.io/flexstanr/r-repo-demo
