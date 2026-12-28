@@ -3,24 +3,32 @@
 # the current R release and the one before it; this covers the two versions before
 # those (oldrel-2 and oldrel-3), so the set moves forward with each R release.
 #
-# The run builds the package for each of those R versions on Windows, Apple silicon Mac and Intel
-# Mac, publishes the builds as a CRAN-style repository in the r-repo-demo/ folder of the
-# gh-pages branch, and then installs on clean machines three ways:
+# There is one job per platform: Windows, Apple silicon Mac and Intel Mac. Each job installs
+# four R versions in turn, oldest first.
 #
-#   1. Posit snapshot only: a dated Posit Public Package Manager snapshot, which holds
-#      the version of flexstanr that CRAN has.
-#   2. GitHub Pages + Posit snapshot: flexstanr from this repository's Pages site,
-#      dependencies from the snapshot.
-#   3. Pinned commit + Posit snapshot: the same files read through
-#      raw.githubusercontent.com at one commit, so the address never changes content.
+# For each of the two older versions, the job:
 #
-# It also publishes an install script next to the repository and runs it on the two R
-# versions CRAN builds for as well as the two older ones. The script uses this repository
-# when it lists a build for the machine's R, and CRAN otherwise.
+#   1. builds the package and places it in a CRAN-style repository folder,
+#   2. installs from that folder, so only a build that installs gets published,
+#   3. publishes the folder to r-repo-demo/ on the gh-pages branch,
+#   4. installs from the published addresses:
+#        - Posit snapshot only: a dated Posit Public Package Manager snapshot, which holds
+#          the version of flexstanr that CRAN has,
+#        - GitHub Pages + Posit snapshot: flexstanr from this repository's Pages site,
+#          dependencies from the snapshot,
+#        - Pinned commit + Posit snapshot: the same files read through
+#          raw.githubusercontent.com at one commit, so the address never changes content,
+#        - Install script: the script published next to the repository.
 #
-# flexstanr has no compiled code, so this exercises the build matrix, the repository
-# layout, publishing and the install command. It does not exercise compiling a Stan
-# model for an older R.
+# For the two versions CRAN builds for, the job runs the install script, which uses this
+# repository when it lists a build for the machine's R, and CRAN otherwise.
+#
+# The Apple silicon job also publishes the files the platforms share: the source package
+# and the install script.
+#
+# flexstanr has no compiled code, so this exercises the builds, the repository layout,
+# publishing and the install command. It does not exercise compiling a Stan model for an
+# older R.
 name: binary-repo-demo
 
 on:
@@ -37,287 +45,118 @@ concurrency:
 
 env:
   SNAPSHOT: https://packagemanager.posit.co/cran/2026-12-03
+  PAGES_REPO: https://accidda.github.io/flexstanr/r-repo-demo
+  PINNED_BASE: https://raw.githubusercontent.com/${{ github.repository }}
+  BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
 
 jobs:
-  source:
-    name: Build the source package
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.build.outputs.version }}
+  platform:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: Apple silicon Mac
+            shared: true
+          - os: macos-15-intel
+            name: Intel Mac
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkg
     env:
-      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      PUBLISH_SHARED: ${{ matrix.shared == true }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          path: pkg
+
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: pages
 
       - uses: r-lib/actions/setup-pandoc@v2
 
+      # The install script names the snapshot too; stop here if the two have drifted apart.
+      - name: Check the install script names the same snapshot
+        run: grep -q "\"$SNAPSHOT\"" .github/binary-repo-demo/install_flexstanr.R
+
+      # ---- R oldrel-3: CRAN has stopped building for it ----
       - uses: r-lib/actions/setup-r@v2
         with:
-          r-version: 'release'
-          use-public-rspm: true
-
-      # Only what building the tarball needs: the package's own imports, plus
-      # roxygen2 for man/ (untracked) and knitr/rmarkdown for the vignettes.
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          dependencies: '"hard"'
-          extra-packages: any::roxygen2, any::knitr, any::rmarkdown
-
-      - name: Generate documentation
-        run: roxygen2::roxygenise()
-        shell: Rscript {0}
-
-      - name: Build the source package
-        id: build
-        run: |
-          R CMD build .
-          version=$(grep -E '^Version:' DESCRIPTION | sed -E 's/Version:[[:space:]]*//')
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: source
-          path: flexstanr_*.tar.gz
-          if-no-files-found: error
-
-  build:
-    name: Build for R ${{ matrix.r }} on ${{ matrix.os }}
-    needs: source
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
-        r: ['oldrel-2', 'oldrel-3']
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: source
-
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: ${{ matrix.r }}
+          r-version: oldrel-3
           use-public-rspm: false
 
-      # The packages flexstanr needs at install time, as prebuilt packages from the
-      # same snapshot that users install their dependencies from.
-      - name: Install the package's dependencies from the snapshot
-        run: |
-          tarball <- list.files(pattern = "^flexstanr_.*[.]tar[.]gz$")
-          utils::untar(tarball, files = "flexstanr/DESCRIPTION", exdir = tempdir())
-          desc <- read.dcf(file.path(tempdir(), "flexstanr", "DESCRIPTION"))
-          fields <- intersect(c("Depends", "Imports", "LinkingTo"), colnames(desc))
-          deps <- trimws(unlist(strsplit(desc[1, fields], ",")))
-          deps <- unique(sub("[[:space:]]*[(].*$", "", deps))
-          deps <- setdiff(deps, c("R", rownames(installed.packages(priority = "base"))))
-          install.packages(deps, repos = Sys.getenv("SNAPSHOT"), type = "binary")
-          stopifnot(all(deps %in% rownames(installed.packages())))
-        shell: Rscript {0}
+      - name: 'R oldrel-3: build the package'
+        run: Rscript .github/binary-repo-demo/build_package.R ../work
 
-      - name: Build the binary package
-        run: |
-          mkdir stage
-          R CMD INSTALL --build --library=stage flexstanr_*.tar.gz
-        shell: bash
+      - name: 'R oldrel-3: install from the local folder'
+        run: >
+          Rscript .github/binary-repo-demo/install_check.R
+          "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
-      # contrib.url() gives the folder R looks in for this platform and R version,
-      # for example bin/windows/contrib/4.4.
-      - name: Place the build in the repository layout
-        run: |
-          built <- list.files(pattern = "^flexstanr_.*[.](zip|tgz)$")
-          stopifnot(length(built) == 1L)
-          dest <- sub("^REPO/", "", contrib.url("REPO", type = .Platform$pkgType))
-          dir.create(file.path("out", dest), recursive = TRUE)
-          file.copy(built, file.path("out", dest))
-          cat("Built", built, "for", dest, "\n")
-        shell: Rscript {0}
+      - name: 'R oldrel-3: publish'
+        run: bash .github/binary-repo-demo/publish.sh ../work ../pages
 
-      - uses: actions/upload-artifact@v7
+      - name: 'R oldrel-3: install from the published addresses'
+        run: bash .github/binary-repo-demo/install_tests.sh published
+
+      # setup-r installs every R version in the same folder on Windows.
+      - name: Remove the previous R
+        if: runner.os == 'Windows'
+        run: rm -rf /c/R
+
+      # ---- R oldrel-2: CRAN has stopped building for it ----
+      - uses: r-lib/actions/setup-r@v2
         with:
-          name: bin-${{ matrix.os }}-${{ matrix.r }}
-          path: out/
-          if-no-files-found: error
+          r-version: oldrel-2
+          use-public-rspm: false
 
-  publish:
-    name: Publish the repository
-    needs: [source, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      sha: ${{ steps.published.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v6
+      - name: 'R oldrel-2: build the package'
+        run: Rscript .github/binary-repo-demo/build_package.R ../work
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: source
-          path: repo/src/contrib
+      - name: 'R oldrel-2: install from the local folder'
+        run: >
+          Rscript .github/binary-repo-demo/install_check.R
+          "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: bin-*
-          merge-multiple: true
-          path: repo
+      - name: 'R oldrel-2: publish'
+        run: bash .github/binary-repo-demo/publish.sh ../work ../pages
+
+      - name: 'R oldrel-2: install from the published addresses'
+        run: bash .github/binary-repo-demo/install_tests.sh published
+
+      # ---- R oldrel-1: CRAN builds for it ----
+      - name: Remove the previous R
+        if: runner.os == 'Windows'
+        run: rm -rf /c/R
 
       - uses: r-lib/actions/setup-r@v2
         with:
-          r-version: 'release'
-          use-public-rspm: true
-
-      - name: Write the package indexes
-        run: |
-          stopifnot(tools::write_PACKAGES("repo/src/contrib", type = "source") == 1L)
-          built <- list.files(
-            "repo/bin", pattern = "[.](zip|tgz)$", recursive = TRUE, full.names = TRUE
-          )
-          for (dir in unique(dirname(built))) {
-            type <- if (grepl("/windows/", dir, fixed = TRUE)) "win.binary" else "mac.binary"
-            stopifnot(tools::write_PACKAGES(dir, type = type) == 1L)
-          }
-          writeLines(Sys.getenv("BUILD_ID"), "repo/BUILD")
-          print(list.files("repo", recursive = TRUE))
-        shell: Rscript {0}
-        env:
-          BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
-
-      # The script names the snapshot too; stop here if the two have drifted apart.
-      - name: Add the install script
-        run: |
-          grep -q "\"$SNAPSHOT\"" .github/binary-repo-demo/install_flexstanr.R
-          cp .github/binary-repo-demo/install_flexstanr.R repo/
-
-      # clean: false keeps everything else on the Pages branch, the same setting the
-      # pkgdown workflow uses, so the two deployments leave each other's files alone.
-      - name: Publish to the Pages branch
-        uses: JamesIves/github-pages-deploy-action@v4.8.0
-        with:
-          branch: gh-pages
-          folder: repo
-          target-folder: r-repo-demo
-          clean: false
-          commit-message: Publish demonstration binary repository
-
-      - name: Record the published commit
-        id: published
-        run: |
-          sha=$(gh api "repos/${{ github.repository }}/git/ref/heads/gh-pages" --jq .object.sha)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "Published at commit $sha"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  install:
-    name: Install on R ${{ matrix.r }} on ${{ matrix.os }}
-    needs: [source, publish]
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
-        r: ['oldrel-2', 'oldrel-3']
-    env:
-      VERSION: ${{ needs.source.outputs.version }}
-      PAGES_REPO: https://accidda.github.io/flexstanr/r-repo-demo
-      PINNED_REPO: >-
-        https://raw.githubusercontent.com/${{ github.repository }}/${{
-        needs.publish.outputs.sha }}/r-repo-demo
-      BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: ${{ matrix.r }}
+          r-version: oldrel-1
           use-public-rspm: false
           rtools-version: none
-          windows-path-include-rtools: false
 
-      - name: Wait for the Pages site to serve this build
-        run: |
-          for try in $(seq 1 60); do
-            served=$(curl -fsSL "$PAGES_REPO/BUILD" 2>/dev/null | tr -d '[:space:]' || true)
-            if [ "$served" = "$BUILD_ID" ]; then
-              echo "Pages serves build $BUILD_ID (try $try)"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::Pages did not serve build $BUILD_ID within 10 minutes"
-          exit 1
-        shell: bash
+      - name: 'R oldrel-1: the install script uses CRAN'
+        run: bash .github/binary-repo-demo/install_tests.sh cran
 
-      - name: 'Approach 1: Posit snapshot only'
-        if: ${{ !cancelled() }}
-        run: >
-          Rscript .github/binary-repo-demo/install_check.R
-          "Posit snapshot only" 0.2.0 "$SNAPSHOT"
-        shell: bash
-
-      - name: 'Approach 2: GitHub Pages + Posit snapshot'
-        if: ${{ !cancelled() }}
-        run: >
-          Rscript .github/binary-repo-demo/install_check.R
-          "GitHub Pages + Posit snapshot" "$VERSION" "$PAGES_REPO" "$SNAPSHOT"
-        shell: bash
-
-      - name: 'Approach 3: pinned commit + Posit snapshot'
-        if: ${{ !cancelled() }}
-        run: >
-          Rscript .github/binary-repo-demo/install_check.R
-          "Pinned commit + Posit snapshot" "$VERSION" "$PINNED_REPO" "$SNAPSHOT"
-        shell: bash
-
-  install-script:
-    name: Install script on R ${{ matrix.r }} on ${{ matrix.os }}
-    needs: [source, publish]
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, macos-15-intel]
-        # release and oldrel-1 are the versions CRAN builds for: the script should send
-        # those to CRAN, and the two older ones to the published repository.
-        r: ['release', 'oldrel-1', 'oldrel-2', 'oldrel-3']
-    env:
-      PAGES_REPO: https://accidda.github.io/flexstanr/r-repo-demo
-      BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
-      CRAN_BUILDS_THIS_R: ${{ matrix.r == 'release' || matrix.r == 'oldrel-1' }}
-    steps:
-      - uses: actions/checkout@v6
+      # ---- R release: CRAN builds for it ----
+      - name: Remove the previous R
+        if: runner.os == 'Windows'
+        run: rm -rf /c/R
 
       - uses: r-lib/actions/setup-r@v2
         with:
-          r-version: ${{ matrix.r }}
+          r-version: release
           use-public-rspm: false
           rtools-version: none
-          windows-path-include-rtools: false
 
-      - name: Wait for the Pages site to serve this build
-        run: |
-          for try in $(seq 1 60); do
-            served=$(curl -fsSL "$PAGES_REPO/BUILD" 2>/dev/null | tr -d '[:space:]' || true)
-            if [ "$served" = "$BUILD_ID" ]; then
-              echo "Pages serves build $BUILD_ID (try $try)"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::Pages did not serve build $BUILD_ID within 10 minutes"
-          exit 1
-        shell: bash
-
-      - name: Run the install script from its published address
-        run: |
-          if [ "$CRAN_BUILDS_THIS_R" = "true" ]; then
-            export EXPECT_FROM=https://cloud.r-project.org
-            expected=any
-          else
-            export EXPECT_FROM=$PAGES_REPO
-            expected=$VERSION
-          fi
-          export INSTALL_COMMAND="source(\"$PAGES_REPO/install_flexstanr.R\")"
-          Rscript .github/binary-repo-demo/install_check.R "Install script" "$expected"
-        shell: bash
-        env:
-          VERSION: ${{ needs.source.outputs.version }}
+      - name: 'R release: the install script uses CRAN'
+        run: bash .github/binary-repo-demo/install_tests.sh cran

@@ -7,6 +7,8 @@
 # flexstanr must come from the first repository. Set INSTALL_COMMAND to run another command
 # (for example sourcing the install script) and EXPECT_FROM to the address flexstanr must
 # come from. An expected version of "any" accepts whatever version that source holds.
+# R reads a file:// repository straight from disk, so for one of those the check is that
+# flexstanr was not downloaded from anywhere.
 #
 # The install runs in a separate R process started with --vanilla, so the only
 # repositories it knows about are the ones passed here.
@@ -40,6 +42,7 @@ if (!nzchar(command)) {
 }
 expect_from <- Sys.getenv("EXPECT_FROM")
 if (!nzchar(expect_from)) expect_from <- repos[1]
+from_disk <- startsWith(expect_from, "file:")
 cat("==", approach, "on", R.version.string, "/", .Platform$pkgType, "==\n")
 cat(">", command, "\n")
 install <- run_r(command)
@@ -67,12 +70,16 @@ problems <- c(
   if (!is.na(installed) && !expected %in% c("any", installed)) {
     sprintf("flexstanr version is %s, expected %s", installed, expected)
   },
-  if (length(flexstanr_url) != 1L || !startsWith(flexstanr_url, expect_from)) {
+  if (from_disk && length(flexstanr_url)) {
+    sprintf("flexstanr was downloaded from %s", flexstanr_url[1])
+  },
+  if (!from_disk && (length(flexstanr_url) != 1L || !startsWith(flexstanr_url, expect_from))) {
     sprintf("flexstanr was not downloaded from %s", expect_from)
   },
   if (load$status != 0L) paste(c("flexstanr did not load:", load$out), collapse = " ")
 )
 
+if (from_disk && !is.na(installed)) urls <- c(paste(expect_from, "(read from disk)"), urls)
 cat("\nPackages downloaded:\n", paste0("  ", urls, "\n"), sep = "")
 cat("flexstanr installed:", installed, "\n")
 cat("Result:", if (length(problems)) paste("FAILED:", paste(problems, collapse = "; ")) else "OK", "\n")
