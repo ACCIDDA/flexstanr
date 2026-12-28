@@ -6,6 +6,6 @@ Suggests: cmdstanr (>= 0.5.0), desc, knitr, pkgload, posterior,
         rmarkdown, roxygen2, rstan (>= 2.18.1), spelling, testthat (>=
         3.2.0), withr
 License: MIT + file LICENSE
-MD5sum: 204078b2d342d18a09c3d9234e272788
-Built: R 4.4.3; ; 2026-12-28 17:43:03 UTC; unix
+MD5sum: 9648166f96b617714944755d2673dc34
+Built: R 4.4.3; ; 2026-12-28 18:19:24 UTC; unix
 File: flexstanr_0.3.0.9000.tgz
