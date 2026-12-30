@@ -35,6 +35,10 @@ on:
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:
+  # Temporary: run both modes once from this branch.
+  push:
+    branches: [demo/old-r-binaries]
+  pull_request:
 
 permissions:
   contents: read
@@ -47,7 +51,7 @@ env:
   SNAPSHOT: https://packagemanager.posit.co/cran/2026-12-03
   PAGES_REPO: https://accidda.github.io/flexstanr/repo
   BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
-  MODE: ${{ github.event_name == 'schedule' && 'check' || 'manual' }}
+  MODE: ${{ github.event_name == 'push' && 'manual' || 'check' }}
 
 jobs:
   platform:
