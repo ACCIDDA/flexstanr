@@ -6,10 +6,14 @@
 # before those (oldrel-2 and oldrel-3), so the set moves forward with each R release.
 # CONTRIBUTING.md describes when this runs and what a maintainer does around it.
 #
-# There is one job per platform: Windows, Apple silicon Mac and Intel Mac. Each job installs
-# four R versions in turn, oldest first.
+# It runs every day and builds only what is missing: a new version on CRAN, or the current
+# version for an R version that has just come into range. Most days that is nothing. A run
+# started by hand builds the checked-out code, which publishes a version ahead of CRAN.
 #
-# For each of the two older versions, the job:
+# There is one job per platform: Windows, Apple silicon Mac and Intel Mac. Each job first
+# decides what to build, then installs up to four R versions in turn, oldest first.
+#
+# For each of the two older versions that needs a build, the job:
 #
 #   1. builds the package and places it in a CRAN-style repository folder,
 #   2. installs from that folder, so only a build that installs gets published,
@@ -19,16 +23,17 @@
 #      snapshot for the dependencies, and the install script published next to the
 #      repository.
 #
-# For the two versions CRAN builds for, the job runs the install script, which uses this
-# repository when it lists a build for the machine's R, and CRAN otherwise.
+# If it built anything, the job then runs the install script on the two versions CRAN
+# builds for. The script uses this repository when it lists a build for the machine's R,
+# and CRAN otherwise.
 #
 # The Apple silicon job also publishes the files the platforms share: the source package
 # and the install script.
 name: Older R binaries
 
 on:
-  release:
-    types: [released]
+  schedule:
+    - cron: '23 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +47,7 @@ env:
   SNAPSHOT: https://packagemanager.posit.co/cran/2026-12-03
   PAGES_REPO: https://accidda.github.io/flexstanr/repo
   BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
+  MODE: ${{ github.event_name == 'schedule' && 'check' || 'manual' }}
 
 jobs:
   platform:
@@ -76,84 +82,104 @@ jobs:
           ref: gh-pages
           path: pages
 
+      - name: Decide what to build
+        run: bash .github/older-r-binaries/plan.sh ../pages
+
+      # Only building from the checked-out code renders the vignettes.
       - uses: r-lib/actions/setup-pandoc@v2
+        if: env.PACKAGE_SOURCE == 'checkout'
 
       # The install script and the README name the snapshot too; stop here if the three
       # have drifted apart.
       - name: Check the install script and README name the same snapshot
+        if: env.BUILD_ANY == 'true'
         run: |
           grep -q "\"$SNAPSHOT\"" .github/older-r-binaries/install_flexstanr.R
           grep -q "\"$SNAPSHOT\"" README.md
 
       # ---- R oldrel-3: CRAN has stopped building for it ----
       - uses: r-lib/actions/setup-r@v2
+        if: env.BUILD_OLDREL_3 == 'true'
         with:
           r-version: oldrel-3
           use-public-rspm: false
 
       - name: 'R oldrel-3: build the package'
-        run: Rscript .github/older-r-binaries/build_package.R ../work
+        if: env.BUILD_OLDREL_3 == 'true'
+        run: Rscript .github/older-r-binaries/build_package.R ../work ../pages
 
       - name: 'R oldrel-3: install from the local folder'
+        if: env.BUILD_OLDREL_3 == 'true'
         run: >
           Rscript .github/older-r-binaries/install_check.R
           "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
       - name: 'R oldrel-3: publish'
+        if: env.BUILD_OLDREL_3 == 'true'
         run: bash .github/older-r-binaries/publish.sh ../work ../pages
 
       - name: 'R oldrel-3: install from the published address'
+        if: env.BUILD_OLDREL_3 == 'true'
         run: bash .github/older-r-binaries/install_tests.sh published
 
       # setup-r installs every R version in the same folder on Windows.
       - name: Remove the previous R
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.BUILD_OLDREL_2 == 'true'
         run: rm -rf /c/R
 
       # ---- R oldrel-2: CRAN has stopped building for it ----
       - uses: r-lib/actions/setup-r@v2
+        if: env.BUILD_OLDREL_2 == 'true'
         with:
           r-version: oldrel-2
           use-public-rspm: false
 
       - name: 'R oldrel-2: build the package'
-        run: Rscript .github/older-r-binaries/build_package.R ../work
+        if: env.BUILD_OLDREL_2 == 'true'
+        run: Rscript .github/older-r-binaries/build_package.R ../work ../pages
 
       - name: 'R oldrel-2: install from the local folder'
+        if: env.BUILD_OLDREL_2 == 'true'
         run: >
           Rscript .github/older-r-binaries/install_check.R
           "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
       - name: 'R oldrel-2: publish'
+        if: env.BUILD_OLDREL_2 == 'true'
         run: bash .github/older-r-binaries/publish.sh ../work ../pages
 
       - name: 'R oldrel-2: install from the published address'
+        if: env.BUILD_OLDREL_2 == 'true'
         run: bash .github/older-r-binaries/install_tests.sh published
 
       # ---- R oldrel-1: CRAN builds for it ----
       - name: Remove the previous R
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.BUILD_ANY == 'true'
         run: rm -rf /c/R
 
       - uses: r-lib/actions/setup-r@v2
+        if: env.BUILD_ANY == 'true'
         with:
           r-version: oldrel-1
           use-public-rspm: false
           rtools-version: none
 
       - name: 'R oldrel-1: the install script uses CRAN'
+        if: env.BUILD_ANY == 'true'
         run: bash .github/older-r-binaries/install_tests.sh cran
 
       # ---- R release: CRAN builds for it ----
       - name: Remove the previous R
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.BUILD_ANY == 'true'
         run: rm -rf /c/R
 
       - uses: r-lib/actions/setup-r@v2
+        if: env.BUILD_ANY == 'true'
         with:
           r-version: release
           use-public-rspm: false
           rtools-version: none
 
       - name: 'R release: the install script uses CRAN'
+        if: env.BUILD_ANY == 'true'
         run: bash .github/older-r-binaries/install_tests.sh cran

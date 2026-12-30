@@ -13,26 +13,44 @@ install a prebuilt package. The README shows the commands users run.
 
 ### When it runs
 
-- When a GitHub release is published. Pre-releases do not start it.
+- Every day, on a schedule. The run compares the version on CRAN and the
+  version the repository holds with what each folder lists, and builds only
+  what is behind. Most days that is nothing, and the run ends within a minute.
 - By hand, from the Actions tab: choose `Older R binaries`, then
-  `Run workflow`, and pick the release tag to build.
+  `Run workflow`, and pick the branch or tag to build. Use this to publish a
+  version before it is on CRAN.
 
-Run it by hand after each new R release. The two R versions it covers are
-counted back from the current release, so they move forward by one, and the
-version CRAN has just stopped building for has no build until the next run.
+The daily run covers two cases without anyone starting it:
+
+- **A new version reaches CRAN.** The run builds that version from CRAN's
+  source package.
+- **A new R release.** The two R versions the workflow covers are counted back
+  from the current release, so they move forward by one. The run builds the
+  newest version the repository holds for the R version that has just come
+  into range, from the source package already in the repository. Builds for
+  the other R versions stay as they are.
+
+The daily run never replaces a newer version with an older one. A version
+published by hand ahead of CRAN stays until CRAN has a newer one.
+
+GitHub switches scheduled workflows off in a public repository after 60 days
+without repository activity. When that happens, turn `Older R binaries` back
+on from the Actions tab.
 
 ### What a run does
 
-There is one job per platform: Windows, Apple silicon Mac and Intel Mac. For
-each of the two R versions, a job:
+There is one job per platform: Windows, Apple silicon Mac and Intel Mac. Each
+job first decides what to build. For each of the two R versions that needs a
+build, it then:
 
-1. builds the package from the tag,
+1. gets the source package (from CRAN, from the repository, or built from the
+   checked-out code in a run started by hand) and builds it,
 2. installs that build from a local folder, and stops if the install fails,
 3. publishes the build to the `repo/` folder of the `gh-pages` branch,
 4. installs from the published address with both commands from the README.
 
-It then runs the install script on the two R versions CRAN builds for, to
-confirm that the script sends those to CRAN.
+If it built anything, it then runs the install script on the two R versions
+CRAN builds for, to confirm that the script sends those to CRAN.
 
 ### Where the builds are
 

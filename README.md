@@ -71,7 +71,7 @@ message at attach.
 CRAN builds Windows and macOS packages for the current R release and the one
 before it. For the two R versions before those, this project builds flexstanr
 itself and publishes the builds at `https://accidda.github.io/flexstanr/repo`.
-That repository holds the most recent release.
+A daily check keeps that repository at least as new as CRAN.
 
 In a new R session, this line installs flexstanr from CRAN or from that
 repository, whichever has a build for your R version:
