@@ -6,4 +6,4 @@ Suggests: cmdstanr (>= 0.5.0), desc, knitr, pkgload, posterior,
         rmarkdown, roxygen2, rstan (>= 2.18.1), spelling, testthat (>=
         3.2.0), withr
 License: MIT + file LICENSE
-MD5sum: 5ebe06764c9fb56760f6785eaaaeed17
+MD5sum: a05b44f368cdf0a5bc9c027bcfc80260
