@@ -30,9 +30,6 @@ on:
   release:
     types: [released]
   workflow_dispatch:
-  # Temporary: lets this branch run the workflow before it is on main.
-  push:
-    branches: [demo/old-r-binaries]
 
 permissions:
   contents: read
