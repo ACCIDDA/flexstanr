@@ -1,7 +1,10 @@
-# Demonstration of ways to install a prebuilt flexstanr on R versions that CRAN has
-# stopped building for, using install.packages() with a repos argument. CRAN builds for
-# the current R release and the one before it; this covers the two versions before
-# those (oldrel-2 and oldrel-3), so the set moves forward with each R release.
+# Builds flexstanr for the R versions that CRAN has stopped building prebuilt packages for,
+# and publishes the builds as a CRAN-style repository in the repo/ folder of the gh-pages
+# branch, served at https://accidda.github.io/flexstanr/repo.
+#
+# CRAN builds for the current R release and the one before it; this covers the two versions
+# before those (oldrel-2 and oldrel-3), so the set moves forward with each R release.
+# CONTRIBUTING.md describes when this runs and what a maintainer does around it.
 #
 # There is one job per platform: Windows, Apple silicon Mac and Intel Mac. Each job installs
 # four R versions in turn, oldest first.
@@ -10,43 +13,37 @@
 #
 #   1. builds the package and places it in a CRAN-style repository folder,
 #   2. installs from that folder, so only a build that installs gets published,
-#   3. publishes the folder to r-repo-demo/ on the gh-pages branch,
-#   4. installs from the published addresses:
-#        - Posit snapshot only: a dated Posit Public Package Manager snapshot, which holds
-#          the version of flexstanr that CRAN has,
-#        - GitHub Pages + Posit snapshot: flexstanr from this repository's Pages site,
-#          dependencies from the snapshot,
-#        - Pinned commit + Posit snapshot: the same files read through
-#          raw.githubusercontent.com at one commit, so the address never changes content,
-#        - Install script: the script published next to the repository.
+#   3. publishes the folder to repo/ on the gh-pages branch,
+#   4. installs from the published address with both commands the README gives:
+#      install.packages() with this repository plus a dated Posit Public Package Manager
+#      snapshot for the dependencies, and the install script published next to the
+#      repository.
 #
 # For the two versions CRAN builds for, the job runs the install script, which uses this
 # repository when it lists a build for the machine's R, and CRAN otherwise.
 #
 # The Apple silicon job also publishes the files the platforms share: the source package
 # and the install script.
-#
-# flexstanr has no compiled code, so this exercises the builds, the repository layout,
-# publishing and the install command. It does not exercise compiling a Stan model for an
-# older R.
-name: binary-repo-demo
+name: Older R binaries
 
 on:
+  release:
+    types: [released]
+  workflow_dispatch:
+  # Temporary: lets this branch run the workflow before it is on main.
   push:
     branches: [demo/old-r-binaries]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: binary-repo-demo
+  group: older-r-binaries
   cancel-in-progress: false
 
 env:
   SNAPSHOT: https://packagemanager.posit.co/cran/2026-12-03
-  PAGES_REPO: https://accidda.github.io/flexstanr/r-repo-demo
-  PINNED_BASE: https://raw.githubusercontent.com/${{ github.repository }}
+  PAGES_REPO: https://accidda.github.io/flexstanr/repo
   BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
 
 jobs:
@@ -84,9 +81,12 @@ jobs:
 
       - uses: r-lib/actions/setup-pandoc@v2
 
-      # The install script names the snapshot too; stop here if the two have drifted apart.
-      - name: Check the install script names the same snapshot
-        run: grep -q "\"$SNAPSHOT\"" .github/binary-repo-demo/install_flexstanr.R
+      # The install script and the README name the snapshot too; stop here if the three
+      # have drifted apart.
+      - name: Check the install script and README name the same snapshot
+        run: |
+          grep -q "\"$SNAPSHOT\"" .github/older-r-binaries/install_flexstanr.R
+          grep -q "\"$SNAPSHOT\"" README.md
 
       # ---- R oldrel-3: CRAN has stopped building for it ----
       - uses: r-lib/actions/setup-r@v2
@@ -95,18 +95,18 @@ jobs:
           use-public-rspm: false
 
       - name: 'R oldrel-3: build the package'
-        run: Rscript .github/binary-repo-demo/build_package.R ../work
+        run: Rscript .github/older-r-binaries/build_package.R ../work
 
       - name: 'R oldrel-3: install from the local folder'
         run: >
-          Rscript .github/binary-repo-demo/install_check.R
+          Rscript .github/older-r-binaries/install_check.R
           "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
       - name: 'R oldrel-3: publish'
-        run: bash .github/binary-repo-demo/publish.sh ../work ../pages
+        run: bash .github/older-r-binaries/publish.sh ../work ../pages
 
-      - name: 'R oldrel-3: install from the published addresses'
-        run: bash .github/binary-repo-demo/install_tests.sh published
+      - name: 'R oldrel-3: install from the published address'
+        run: bash .github/older-r-binaries/install_tests.sh published
 
       # setup-r installs every R version in the same folder on Windows.
       - name: Remove the previous R
@@ -120,18 +120,18 @@ jobs:
           use-public-rspm: false
 
       - name: 'R oldrel-2: build the package'
-        run: Rscript .github/binary-repo-demo/build_package.R ../work
+        run: Rscript .github/older-r-binaries/build_package.R ../work
 
       - name: 'R oldrel-2: install from the local folder'
         run: >
-          Rscript .github/binary-repo-demo/install_check.R
+          Rscript .github/older-r-binaries/install_check.R
           "Local folder + Posit snapshot" "$PKG_VERSION" "$LOCAL_REPO" "$SNAPSHOT"
 
       - name: 'R oldrel-2: publish'
-        run: bash .github/binary-repo-demo/publish.sh ../work ../pages
+        run: bash .github/older-r-binaries/publish.sh ../work ../pages
 
-      - name: 'R oldrel-2: install from the published addresses'
-        run: bash .github/binary-repo-demo/install_tests.sh published
+      - name: 'R oldrel-2: install from the published address'
+        run: bash .github/older-r-binaries/install_tests.sh published
 
       # ---- R oldrel-1: CRAN builds for it ----
       - name: Remove the previous R
@@ -145,7 +145,7 @@ jobs:
           rtools-version: none
 
       - name: 'R oldrel-1: the install script uses CRAN'
-        run: bash .github/binary-repo-demo/install_tests.sh cran
+        run: bash .github/older-r-binaries/install_tests.sh cran
 
       # ---- R release: CRAN builds for it ----
       - name: Remove the previous R
@@ -159,4 +159,4 @@ jobs:
           rtools-version: none
 
       - name: 'R release: the install script uses CRAN'
-        run: bash .github/binary-repo-demo/install_tests.sh cran
+        run: bash .github/older-r-binaries/install_tests.sh cran

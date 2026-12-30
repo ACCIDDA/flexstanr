@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes one platform folder of the repository to r-repo-demo/ on the Pages branch, then
+# Publishes one platform folder of the repository to repo/ on the Pages branch, then
 # waits until the Pages site serves it.
 #
 # Usage: publish.sh <work folder> <checkout of the Pages branch>, run from the package folder.
@@ -14,7 +14,7 @@ set -euo pipefail
 
 work=$1
 pages=$2
-target=r-repo-demo
+target=repo
 published=false
 
 for attempt in 1 2 3 4 5 6; do
@@ -27,18 +27,17 @@ for attempt in 1 2 3 4 5 6; do
   if [ "${PUBLISH_SHARED:-false}" = "true" ]; then
     mkdir -p "$pages/$target/src/contrib"
     cp "$work/repo/src/contrib/"* "$pages/$target/src/contrib/"
-    cp .github/binary-repo-demo/install_flexstanr.R "$pages/$target/"
+    cp .github/older-r-binaries/install_flexstanr.R "$pages/$target/"
     git -C "$pages" add -A "$target/src/contrib" "$target/install_flexstanr.R"
   fi
 
   git -C "$pages" \
     -c user.name="github-actions[bot]" \
     -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-    commit --quiet -m "Publish demonstration builds: $CONTRIB_SUB"
+    commit --quiet -m "Publish builds for older R: $CONTRIB_SUB"
   if git -C "$pages" push --quiet origin HEAD:gh-pages; then
     sha=$(git -C "$pages" rev-parse HEAD)
     echo "Published $CONTRIB_SUB at commit $sha (attempt $attempt)"
-    echo "PAGES_SHA=$sha" >> "$GITHUB_ENV"
     published=true
     break
   fi

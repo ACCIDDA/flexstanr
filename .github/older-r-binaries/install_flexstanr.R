@@ -2,11 +2,11 @@
 ## Installs flexstanr from prebuilt packages only (no compiler needed) on Windows or macOS,
 ## choosing the package source that has a build for this machine's R, then checks that it loads.
 ## Usage: open a NEW R session and run
-##   source("https://accidda.github.io/flexstanr/r-repo-demo/install_flexstanr.R")
+##   source("https://accidda.github.io/flexstanr/repo/install_flexstanr.R")
 
 PKG <- "flexstanr"
 # Our builds, for the R versions that CRAN has stopped building for.
-OURS <- Sys.getenv("FLEXSTANR_REPO", "https://accidda.github.io/flexstanr/r-repo-demo")
+OURS <- Sys.getenv("FLEXSTANR_REPO", "https://accidda.github.io/flexstanr/repo")
 # Every other package those R versions need, as of one fixed date.
 SNAPSHOT <- "https://packagemanager.posit.co/cran/2026-12-03"
 CRAN <- "https://cloud.r-project.org"
