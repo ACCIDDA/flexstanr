@@ -9,4 +9,5 @@
 ^\.covignore$
 ^cran-comments\.md$
 ^AGENTS\.md$
+^CONTRIBUTING\.md$
 ^CLAUDE\.md$

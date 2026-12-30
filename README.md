@@ -66,6 +66,35 @@ message that names the install command (or points you at the other backend), and
 loading flexstanr with neither backend installed prints a one-time startup
 message at attach.
 
+### Older R versions on Windows and macOS
+
+CRAN builds Windows and macOS packages for the current R release and the one
+before it. For the two R versions before those, this project builds flexstanr
+itself and publishes the builds at `https://accidda.github.io/flexstanr/repo`.
+A daily check keeps that repository at least as new as CRAN.
+
+In a new R session, this line installs flexstanr from CRAN or from that
+repository, whichever has a build for your R version:
+
+```r
+source("https://accidda.github.io/flexstanr/repo/install_flexstanr.R")
+```
+
+On one of the two older R versions you can also name the repositories yourself.
+flexstanr then comes from this project's repository, and the packages it needs
+come from a dated [Posit Public Package Manager](https://packagemanager.posit.co)
+snapshot, which keeps builds for older R versions:
+
+```r
+install.packages(
+  "flexstanr",
+  repos = c(
+    "https://accidda.github.io/flexstanr/repo",
+    "https://packagemanager.posit.co/cran/2026-12-03"
+  )
+)
+```
+
 ## Using it in your package
 
 Declare flexstanr as a dependency and call it from your own fitting code:
