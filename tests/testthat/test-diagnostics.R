@@ -453,8 +453,10 @@ test_that("backend_diagnostics agrees with rstan's own reports on a live fit", {
   for (pkg in c("BH", "StanHeaders", "RcppEigen", "RcppParallel")) {
     skip_if_not_installed(pkg)
   }
-  # Neal's funnel with a low treedepth cap, so the fit has divergences and
-  # treedepth hits to count rather than agreeing trivially on zeros.
+  # Neal's funnel with a low treedepth cap, which gives treedepth hits, and a low
+  # adapt_delta, which gives divergences, so the counts are compared on values
+  # above zero. Across 40 seeds these settings gave at least 25 divergences and
+  # 85 treedepth hits (rstan 2.32.7).
   model <- rstan::stan_model(model_code = "
     parameters { real y; vector[2] x; }
     model { y ~ normal(0, 3); x ~ normal(0, exp(y / 2)); }
@@ -462,14 +464,14 @@ test_that("backend_diagnostics agrees with rstan's own reports on a live fit", {
   max_td <- 3L
   fit <- suppressWarnings(rstan::sampling(
     model,
-    chains = 2L, iter = 400L, seed = 1L, refresh = 0L,
-    control = list(max_treedepth = max_td)
+    chains = 2L, iter = 1000L, seed = 1L, refresh = 0L,
+    control = list(max_treedepth = max_td, adapt_delta = 0.5)
   ))
 
   out <- backend_diagnostics(fit)
   expect_identical(out$max_treedepth, max_td)
   expect_identical(out$n_chains, 2L)
-  expect_identical(out$n_iter, 200L)
+  expect_identical(out$n_iter, 500L)
   expect_identical(sum(out$chains$num_divergent), rstan::get_num_divergent(fit))
   expect_gt(sum(out$chains$num_divergent), 0L)
   expect_identical(sum(out$chains$num_max_treedepth), rstan::get_num_max_treedepth(fit))
