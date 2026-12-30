@@ -1,0 +1,9 @@
+Package: flexstanr
+Version: 0.3.0
+Depends: R (>= 4.1.0)
+Imports: methods, parallelly, tools
+Suggests: cmdstanr (>= 0.5.0), desc, knitr, pkgload, posterior,
+        rmarkdown, roxygen2, rstan (>= 2.18.1), spelling, testthat (>=
+        3.2.0), withr
+License: MIT + file LICENSE
+MD5sum: 4f848a8de62ec50de554549579d95448
